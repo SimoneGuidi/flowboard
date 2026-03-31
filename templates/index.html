@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlowBoard — Kanban Intelligente</title>
+  <style>
+    /* ============================================================
+       RESET & VARIABILI CSS
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d0d1a;
+      --col-bg:    #13132a;
+      --card-bg:   #1a1a35;
+      --accent:    #7c3aed;
+      --accent-h:  #6d28d9;
+      --text:      #e2e8f0;
+      --muted:     #94a3b8;
+      --border:    #2d2d5a;
+      --todo:      #3b82f6;
+      --wip:       #f59e0b;
+      --done:      #10b981;
+      --high:      #ef4444;
+      --med:       #f59e0b;
+      --low:       #10b981;
+      --radius:    10px;
+      --shadow:    0 4px 20px rgba(0,0,0,.4);
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ============================================================
+       HEADER
+    ============================================================ */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 28px;
+      background: rgba(13,13,26,.95);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(10px);
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .logo {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: -.5px;
+    }
+    .logo span { color: var(--text); }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    input[type="text"], select {
+      background: var(--col-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 7px;
+      font-size: .85rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    input[type="text"]:focus, select:focus { border-color: var(--accent); }
+    input[type="text"]::placeholder { color: var(--muted); }
+
+    #search-input { width: 200px; }
+
+    .btn {
+      padding: 7px 16px;
+      border: none;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: .85rem;
+      font-weight: 600;
+      transition: opacity .2s, transform .15s;
+    }
+    .btn:hover { opacity: .85; transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+
+    .btn-ai {
+      background: linear-gradient(135deg, var(--accent), #9333ea);
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    /* ============================================================
+       LAYOUT BOARD
+    ============================================================ */
+    .board-wrapper {
+      padding: 24px 28px;
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+      overflow-x: auto;
+    }
+
+    /* ============================================================
+       COLONNE
+    ============================================================ */
+    .column {
+      flex: 1;
+      min-width: 280px;
+      max-width: 380px;
+      background: var(--col-bg);
+      border-radius: var(--radius);
+      border: 2px solid transparent;
+      transition: border-color .2s, background .2s;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Stato drag-over della colonna */
+    .column.drag-over {
+      border-color: var(--accent);
+      border-style: dashed;
+      background: rgba(124,58,237,.08);
+    }
+
+    .col-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-radius: calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0 0;
+    }
+
+    .col-header h2 {
+      font-size: .95rem;
+      font-weight: 700;
+      letter-spacing: .5px;
+      text-transform: uppercase;
+    }
+
+    .col-count {
+      background: rgba(255,255,255,.15);
+      color: #fff;
+      border-radius: 20px;
+      padding: 2px 10px;
+      font-size: .8rem;
+      font-weight: 700;
+    }
+
+    /* Intestazione colorata per colonna */
+    [data-col="todo"]   .col-header { background: var(--todo); }
+    [data-col="wip"]    .col-header { background: var(--wip); }
+    [data-col="done"]   .col-header { background: var(--done); }
+
+    .cards-list {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 60px;
+      flex: 1;
+    }
+
+    /* ============================================================
+       FORM AGGIUNTA CARD
+    ============================================================ */
+    .add-btn {
+      margin: 0 12px 12px;
+      padding: 8px;
+      background: transparent;
+      border: 1px dashed var(--border);
+      color: var(--muted);
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: .85rem;
+      text-align: center;
+      transition: border-color .2s, color .2s;
+    }
+    .add-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .add-form {
+      margin: 0 12px 12px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      animation: slideIn .2s ease;
+    }
+    .add-form.open { display: flex; }
+
+    .add-form input[type="text"],
+    .add-form textarea,
+    .add-form select,
+    .add-form input[type="date"] {
+      width: 100%;
+      background: var(--col-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: .83rem;
+      outline: none;
+      font-family: inherit;
+      resize: none;
+    }
+    .add-form textarea { min-height: 60px; }
+
+    .form-row {
+      display: flex;
+      gap: 8px;
+    }
+    .form-row > * { flex: 1; }
+
+    .form-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .btn-save {
+      background: var(--accent);
+      color: #fff;
+      flex: 1;
+    }
+    .btn-cancel {
+      background: var(--border);
+      color: var(--muted);
+    }
+
+    /* ============================================================
+       CARD
+    ============================================================ */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      cursor: grab;
+      position: relative;
+      transition: transform .2s, box-shadow .2s, opacity .2s;
+      animation: slideIn .25s ease;
+    }
+    .card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+
+    /* Card dragging */
+    .card.dragging { opacity: .35; cursor: grabbing; }
+
+    /* Card Done: titolo barrato, opacità ridotta */
+    [data-col="done"] .card { opacity: .7; }
+    [data-col="done"] .card-title { text-decoration: line-through; color: var(--muted); }
+
+    /* Animazione shake su errore */
+    .card.shake {
+      animation: shake .4s ease;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: .9rem;
+      font-weight: 600;
+      line-height: 1.4;
+      flex: 1;
+    }
+
+    /* Menu contestuale ⋮ */
+    .card-menu-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 1.1rem;
+      padding: 0 4px;
+      border-radius: 4px;
+      transition: color .2s, background .2s;
+      line-height: 1;
+      position: relative;
+    }
+    .card-menu-btn:hover { color: var(--text); background: var(--border); }
+
+    .card-menu {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: 100%;
+      background: #1e1e40;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      z-index: 200;
+      min-width: 170px;
+      overflow: hidden;
+    }
+    .card-menu.open { display: block; }
+    .card-menu button {
+      display: block;
+      width: 100%;
+      background: none;
+      border: none;
+      color: var(--text);
+      padding: 9px 14px;
+      text-align: left;
+      cursor: pointer;
+      font-size: .83rem;
+      transition: background .15s;
+    }
+    .card-menu button:hover { background: var(--border); }
+    .card-menu button.danger { color: var(--high); }
+
+    .card-desc {
+      font-size: .8rem;
+      color: var(--muted);
+      margin-top: 5px;
+      line-height: 1.5;
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 8px;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .priority-badge {
+      font-size: .7rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 12px;
+      letter-spacing: .3px;
+      text-transform: uppercase;
+    }
+    .p-alta  { background: rgba(239,68,68,.2);   color: #ef4444; }
+    .p-media { background: rgba(245,158,11,.2);  color: #f59e0b; }
+    .p-bassa { background: rgba(16,185,129,.2);  color: #10b981; }
+
+    .due-date {
+      font-size: .72rem;
+      color: var(--muted);
+    }
+    .due-date.overdue { color: var(--high); font-weight: 600; }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .tag-chip {
+      font-size: .68rem;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: rgba(124,58,237,.25);
+      color: #c4b5fd;
+      border: 1px solid rgba(124,58,237,.4);
+    }
+
+    /* ============================================================
+       PANNELLO AI
+    ============================================================ */
+    #ai-panel {
+      position: fixed;
+      top: 0;
+      right: -420px;
+      width: 420px;
+      height: 100vh;
+      background: #0f0f24;
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 300;
+      transition: right .35s cubic-bezier(.4,0,.2,1);
+      box-shadow: -8px 0 30px rgba(0,0,0,.5);
+    }
+    #ai-panel.open { right: 0; }
+
+    .ai-header {
+      padding: 18px 20px;
+      background: linear-gradient(135deg, rgba(124,58,237,.3), rgba(147,51,234,.15));
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ai-header h3 { font-size: 1rem; font-weight: 700; }
+    .ai-close {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 1.3rem;
+      cursor: pointer;
+      transition: color .2s;
+    }
+    .ai-close:hover { color: var(--text); }
+
+    .ai-history {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .ai-history::-webkit-scrollbar { width: 5px; }
+    .ai-history::-webkit-scrollbar-track { background: transparent; }
+    .ai-history::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .ai-msg {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ai-q {
+      align-self: flex-end;
+      background: rgba(124,58,237,.35);
+      border: 1px solid rgba(124,58,237,.5);
+      padding: 8px 12px;
+      border-radius: 12px 12px 3px 12px;
+      font-size: .83rem;
+      max-width: 90%;
+    }
+    .ai-a {
+      align-self: flex-start;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 3px 12px 12px 12px;
+      font-size: .83rem;
+      max-width: 95%;
+      line-height: 1.6;
+      white-space: pre-wrap;
+    }
+
+    .ai-suggestions {
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .ai-suggestions p {
+      font-size: .75rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .suggestion-chip {
+      background: rgba(124,58,237,.15);
+      border: 1px solid rgba(124,58,237,.3);
+      color: #c4b5fd;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: .78rem;
+      cursor: pointer;
+      text-align: left;
+      transition: background .2s;
+    }
+    .suggestion-chip:hover { background: rgba(124,58,237,.3); }
+
+    .ai-input-area {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+    }
+    .ai-input-area input {
+      flex: 1;
+      background: var(--col-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: .85rem;
+      outline: none;
+    }
+    .ai-input-area input:focus { border-color: var(--accent); }
+    .btn-ask {
+      background: var(--accent);
+      color: #fff;
+      padding: 9px 16px;
+    }
+
+    .ai-loading {
+      display: none;
+      align-self: flex-start;
+      padding: 10px 14px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 3px 12px 12px 12px;
+    }
+    .ai-loading .dot {
+      display: inline-block;
+      width: 6px; height: 6px;
+      background: var(--accent);
+      border-radius: 50%;
+      margin: 0 2px;
+      animation: bounce .8s infinite;
+    }
+    .ai-loading .dot:nth-child(2) { animation-delay: .15s; }
+    .ai-loading .dot:nth-child(3) { animation-delay: .3s; }
+
+    /* ============================================================
+       FILTRI ATTIVI - badge contatori colonna
+    ============================================================ */
+    .filter-active .col-count {
+      background: rgba(124,58,237,.6);
+    }
+
+    /* ============================================================
+       KEYFRAMES
+    ============================================================ */
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20%      { transform: translateX(-7px); }
+      40%      { transform: translateX(7px); }
+      60%      { transform: translateX(-5px); }
+      80%      { transform: translateX(5px); }
+    }
+
+    @keyframes bounce {
+      0%,80%,100% { transform: translateY(0); }
+      40%          { transform: translateY(-6px); }
+    }
+
+    /* ============================================================
+       RESPONSIVE
+    ============================================================ */
+    @media (max-width: 768px) {
+      .board-wrapper { flex-direction: column; padding: 14px; }
+      .column { min-width: 100%; max-width: 100%; }
+      #ai-panel { width: 100%; right: -100%; }
+      #search-input { width: 140px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ============================================================
+     HEADER
+============================================================ -->
+<header>
+  <div class="logo">Flow<span>Board</span></div>
+  <div class="toolbar">
+    <input type="text" id="search-input" placeholder="🔍 Cerca card…" />
+
+    <select id="filter-priority">
+      <option value="">Tutte le priorità</option>
+      <option value="alta">Alta</option>
+      <option value="media">Media</option>
+      <option value="bassa">Bassa</option>
+    </select>
+
+    <select id="filter-due">
+      <option value="">Tutte le scadenze</option>
+      <option value="overdue">In ritardo</option>
+      <option value="today">Oggi</option>
+      <option value="week">Questa settimana</option>
+    </select>
+
+    <button class="btn btn-ai" id="ai-toggle-btn">✨ AI Assistant</button>
+  </div>
+</header>
+
+<!-- ============================================================
+     BOARD
+============================================================ -->
+<div class="board-wrapper" id="board-wrapper">
+
+  <!-- COLONNA TODO -->
+  <div class="column" data-col="todo" id="col-todo">
+    <div class="col-header">
+      <h2>Todo</h2>
+      <span class="col-count" id="count-todo">0</span>
+    </div>
+    <div class="cards-list" id="list-todo"></div>
+    <button class="add-btn" onclick="openForm('todo')">+ Aggiungi card</button>
+    <div class="add-form" id="form-todo">
+      <input type="text" placeholder="Titolo *" id="title-todo" />
+      <textarea placeholder="Descrizione (opzionale)" id="desc-todo"></textarea>
+      <div class="form-row">
+        <select id="prio-todo">
+          <option value="media">Media</option>
+          <option value="alta">Alta</option>
+          <option value="bassa">Bassa</option>
+        </select>
+        <input type="date" id="due-todo" />
+      </div>
+      <input type="text" placeholder="Tag (virgola): ux, backend, bug" id="tags-todo" />
+      <div class="form-actions">
+        <button class="btn btn-save" onclick="saveCard('todo')">Aggiungi</button>
+        <button class="btn btn-cancel" onclick="closeForm('todo')">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- COLONNA IN PROGRESS -->
+  <div class="column" data-col="wip" id="col-wip">
+    <div class="col-header">
+      <h2>In Progress</h2>
+      <span class="col-count" id="count-wip">0</span>
+    </div>
+    <div class="cards-list" id="list-wip"></div>
+    <button class="add-btn" onclick="openForm('wip')">+ Aggiungi card</button>
+    <div class="add-form" id="form-wip">
+      <input type="text" placeholder="Titolo *" id="title-wip" />
+      <textarea placeholder="Descrizione (opzionale)" id="desc-wip"></textarea>
+      <div class="form-row">
+        <select id="prio-wip">
+          <option value="media">Media</option>
+          <option value="alta">Alta</option>
+          <option value="bassa">Bassa</option>
+        </select>
+        <input type="date" id="due-wip" />
+      </div>
+      <input type="text" placeholder="Tag (virgola): ux, backend, bug" id="tags-wip" />
+      <div class="form-actions">
+        <button class="btn btn-save" onclick="saveCard('wip')">Aggiungi</button>
+        <button class="btn btn-cancel" onclick="closeForm('wip')">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- COLONNA DONE -->
+  <div class="column" data-col="done" id="col-done">
+    <div class="col-header">
+      <h2>Done</h2>
+      <span class="col-count" id="count-done">0</span>
+    </div>
+    <div class="cards-list" id="list-done"></div>
+    <button class="add-btn" onclick="openForm('done')">+ Aggiungi card</button>
+    <div class="add-form" id="form-done">
+      <input type="text" placeholder="Titolo *" id="title-done" />
+      <textarea placeholder="Descrizione (opzionale)" id="desc-done"></textarea>
+      <div class="form-row">
+        <select id="prio-done">
+          <option value="media">Media</option>
+          <option value="alta">Alta</option>
+          <option value="bassa">Bassa</option>
+        </select>
+        <input type="date" id="due-done" />
+      </div>
+      <input type="text" placeholder="Tag (virgola): ux, backend, bug" id="tags-done" />
+      <div class="form-actions">
+        <button class="btn btn-save" onclick="saveCard('done')">Aggiungi</button>
+        <button class="btn btn-cancel" onclick="closeForm('done')">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ============================================================
+     PANNELLO AI ASSISTANT
+============================================================ -->
+<div id="ai-panel">
+  <div class="ai-header">
+    <h3>✨ AI Assistant</h3>
+    <button class="ai-close" id="ai-close-btn">✕</button>
+  </div>
+
+  <div class="ai-history" id="ai-history">
+    <!-- Messaggi chat inseriti via JS -->
+    <div class="ai-loading" id="ai-loading">
+      <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+    </div>
+  </div>
+
+  <div class="ai-suggestions">
+    <p>Domande suggerite:</p>
+    <button class="suggestion-chip" onclick="useSuggestion(this)">Quali task sono in ritardo?</button>
+    <button class="suggestion-chip" onclick="useSuggestion(this)">Quante card ho in In Progress?</button>
+    <button class="suggestion-chip" onclick="useSuggestion(this)">Suggeriscimi come organizzare il lavoro di oggi</button>
+    <button class="suggestion-chip" onclick="useSuggestion(this)">Scrivi una descrizione per un task chiamato [nome]</button>
+  </div>
+
+  <div class="ai-input-area">
+    <input type="text" id="ai-question" placeholder="Chiedi qualcosa sul tuo board…" />
+    <button class="btn btn-ask" id="ask-btn">Invia</button>
+  </div>
+</div>
+
+<!-- ============================================================
+     MODAL MODIFICA CARD
+============================================================ -->
+<div id="edit-overlay" style="
+  display:none; position:fixed; inset:0; background:rgba(0,0,0,.7);
+  z-index:400; align-items:center; justify-content:center;">
+  <div style="background:#1a1a35; border:1px solid var(--border);
+    border-radius:14px; padding:24px; width:360px; max-width:95vw;
+    display:flex; flex-direction:column; gap:10px; animation:slideIn .2s;">
+    <h3 style="font-size:1rem; margin-bottom:4px;">Modifica card</h3>
+    <input type="text" id="edit-title" placeholder="Titolo *" />
+    <textarea id="edit-desc" placeholder="Descrizione" style="
+      background:var(--col-bg); border:1px solid var(--border);
+      color:var(--text); padding:8px 10px; border-radius:7px;
+      font-size:.85rem; font-family:inherit; resize:none; min-height:70px; outline:none;"></textarea>
+    <div style="display:flex; gap:8px;">
+      <select id="edit-prio" style="flex:1"></select>
+      <input type="date" id="edit-due" style="flex:1" />
+    </div>
+    <input type="text" id="edit-tags" placeholder="Tag (virgola)" />
+    <input type="hidden" id="edit-id" />
+    <div style="display:flex; gap:8px; margin-top:4px;">
+      <button class="btn btn-save" style="flex:1" onclick="saveEdit()">Salva</button>
+      <button class="btn btn-cancel" onclick="closeEdit()">Annulla</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     JAVASCRIPT
+============================================================ -->
+<script>
+/* ===========================================================
+   STRUTTURA DATI
+   Ogni card è un oggetto:
+   { id, col, title, desc, priority, tags:[], due, createdAt }
+   Il board è un array di card serializzato in localStorage.
+=========================================================== */
+
+const COLS = ['todo', 'wip', 'done'];
+const COL_LABELS = { todo: 'Todo', wip: 'In Progress', done: 'Done' };
+const LS_KEY = 'flowboard_v1';
+
+/* Genera un ID univoco */
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+/* ===========================================================
+   PERSISTENZA LOCALSTORAGE
+=========================================================== */
+
+/** Carica il board da localStorage; se vuoto restituisce card di esempio */
+function loadBoard() {
+  const raw = localStorage.getItem(LS_KEY);
+  if (raw) {
+    try { return JSON.parse(raw); }
+    catch { /* JSON corrotto, ricade sul default */ }
+  }
+  return getDefaultCards();
+}
+
+/** Salva immediatamente l'array di card in localStorage */
+function saveBoard(cards) {
+  localStorage.setItem(LS_KEY, JSON.stringify(cards));
+}
+
+/** Card di esempio mostrate al primo avvio */
+function getDefaultCards() {
+  const today = new Date();
+  const fmt = d => d.toISOString().split('T')[0];
+  const past  = new Date(today); past.setDate(today.getDate() - 3);
+  const future = new Date(today); future.setDate(today.getDate() + 5);
+
+  return [
+    { id: uid(), col: 'todo', title: 'Progettare la homepage', desc: 'Wireframe e mockup in Figma per la nuova homepage', priority: 'alta',  tags: ['design','ux'],      due: fmt(future), createdAt: Date.now() },
+    { id: uid(), col: 'todo', title: 'Scrivere unit test',    desc: '',                                                                       priority: 'media', tags: ['backend'],         due: '',           createdAt: Date.now() },
+    { id: uid(), col: 'todo', title: 'Aggiornare dipendenze', desc: 'Aggiornare npm packages e risolvere vulnerabilità',                       priority: 'bassa', tags: ['devops'],          due: '',           createdAt: Date.now() },
+    { id: uid(), col: 'wip',  title: 'Implementare API REST', desc: 'CRUD endpoints per users e products con autenticazione JWT',              priority: 'alta',  tags: ['backend','api'],  due: fmt(past),    createdAt: Date.now() },
+    { id: uid(), col: 'wip',  title: 'Ottimizzare query DB',  desc: 'Aggiungere indici e migliorare le query più lente',                       priority: 'media', tags: ['backend','db'],   due: fmt(future),  createdAt: Date.now() },
+    { id: uid(), col: 'done', title: 'Setup ambiente CI/CD',  desc: 'Pipeline GitHub Actions per test automatici e deploy',                    priority: 'alta',  tags: ['devops','ci'],    due: '',           createdAt: Date.now() },
+    { id: uid(), col: 'done', title: 'Code review PR #42',    desc: '',                                                                       priority: 'bassa', tags: ['review'],          due: '',           createdAt: Date.now() },
+  ];
+}
+
+/* ===========================================================
+   STATO GLOBALE
+=========================================================== */
+let cards = loadBoard();      // Array principale
+let draggedId = null;         // ID card in drag
+let activeMenu = null;        // Menu contestuale aperto
+
+/* ===========================================================
+   RENDERING
+=========================================================== */
+
+/** Renderizza l'intero board applicando i filtri attivi */
+function renderBoard() {
+  const query    = document.getElementById('search-input').value.toLowerCase().trim();
+  const priof    = document.getElementById('filter-priority').value;
+  const duef     = document.getElementById('filter-due').value;
+  const today    = new Date(); today.setHours(0,0,0,0);
+  const weekEnd  = new Date(today); weekEnd.setDate(today.getDate() + 7);
+
+  // Applica filtri
+  const visible = cards.filter(c => {
+    // Ricerca per titolo o tag
+    if (query) {
+      const inTitle = c.title.toLowerCase().includes(query);
+      const inTags  = c.tags.some(t => t.toLowerCase().includes(query));
+      if (!inTitle && !inTags) return false;
+    }
+    // Filtro priorità
+    if (priof && c.priority !== priof) return false;
+    // Filtro scadenza
+    if (duef && c.due) {
+      const d = new Date(c.due); d.setHours(0,0,0,0);
+      if (duef === 'overdue' && d >= today) return false;
+      if (duef === 'today'   && d.getTime() !== today.getTime()) return false;
+      if (duef === 'week'    && (d < today || d > weekEnd)) return false;
+    } else if (duef === 'overdue' && !c.due) return false;
+    return true;
+  });
+
+  COLS.forEach(col => {
+    const list  = document.getElementById('list-' + col);
+    const count = document.getElementById('count-' + col);
+    const colCards = visible.filter(c => c.col === col);
+
+    list.innerHTML = '';
+    colCards.forEach(c => list.appendChild(buildCardEl(c)));
+
+    count.textContent = colCards.length;
+  });
+}
+
+/** Costruisce l'elemento DOM di una card */
+function buildCardEl(c) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.dataset.id = c.id;
+  el.draggable = true;
+
+  // Calcola se la scadenza è passata
+  let dueHtml = '';
+  if (c.due) {
+    const d = new Date(c.due); d.setHours(0,0,0,0);
+    const now = new Date(); now.setHours(0,0,0,0);
+    const cls = d < now ? 'due-date overdue' : 'due-date';
+    dueHtml = `<span class="${cls}">📅 ${formatDate(c.due)}</span>`;
+  }
+
+  // Badge priorità
+  const pMap = { alta: 'Alta', media: 'Media', bassa: 'Bassa' };
+  const pCls = { alta: 'p-alta', media: 'p-media', bassa: 'p-bassa' };
+
+  // Tag chip
+  const tagsHtml = c.tags.length
+    ? `<div class="tags">${c.tags.map(t => `<span class="tag-chip">${escHtml(t)}</span>`).join('')}</div>`
+    : '';
+
+  // Indice della colonna corrente per abilitare/disabilitare "sposta"
+  const colIdx = COLS.indexOf(c.col);
+
+  el.innerHTML = `
+    <div class="card-top">
+      <span class="card-title">${escHtml(c.title)}</span>
+      <div style="position:relative">
+        <button class="card-menu-btn" onclick="toggleMenu(event,'${c.id}')">⋮</button>
+        <div class="card-menu" id="menu-${c.id}">
+          <button onclick="openEditModal('${c.id}')">✏️ Modifica</button>
+          ${colIdx > 0 ? `<button onclick="moveCard('${c.id}',-1)">← ${COL_LABELS[COLS[colIdx-1]]}</button>` : ''}
+          ${colIdx < COLS.length-1 ? `<button onclick="moveCard('${c.id}',1)">→ ${COL_LABELS[COLS[colIdx+1]]}</button>` : ''}
+          <button class="danger" onclick="deleteCard('${c.id}')">🗑 Elimina</button>
+        </div>
+      </div>
+    </div>
+    ${c.desc ? `<p class="card-desc">${escHtml(c.desc)}</p>` : ''}
+    <div class="card-meta">
+      <span class="priority-badge ${pCls[c.priority]}">${pMap[c.priority]}</span>
+      ${dueHtml}
+    </div>
+    ${tagsHtml}
+  `;
+
+  // Drag & Drop events
+  el.addEventListener('dragstart', onDragStart);
+  el.addEventListener('dragend',   onDragEnd);
+
+  return el;
+}
+
+/** Escaping HTML per evitare XSS */
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+
+/** Formatta una data ISO in italiano leggibile */
+function formatDate(iso) {
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+/* ===========================================================
+   FORM AGGIUNTA CARD
+=========================================================== */
+
+function openForm(col) {
+  closeAllForms();
+  document.getElementById('form-' + col).classList.add('open');
+  document.getElementById('title-' + col).focus();
+}
+
+function closeForm(col) {
+  const form = document.getElementById('form-' + col);
+  form.classList.remove('open');
+  // Reset campi
+  ['title','desc','tags'].forEach(f => document.getElementById(f+'-'+col).value = '');
+  document.getElementById('prio-' + col).value = 'media';
+  document.getElementById('due-'  + col).value = '';
+}
+
+function closeAllForms() {
+  COLS.forEach(c => {
+    document.getElementById('form-' + c).classList.remove('open');
+  });
+}
+
+/**
+ * Salva una nuova card.
+ * Valida il titolo; se mancante anima lo shake sul form.
+ */
+function saveCard(col) {
+  const titleEl = document.getElementById('title-' + col);
+  const title   = titleEl.value.trim();
+
+  if (!title) {
+    // Animazione shake sull'input se titolo vuoto
+    const form = document.getElementById('form-' + col);
+    form.classList.remove('shake');
+    void form.offsetWidth; // reflow
+    form.classList.add('shake');
+    setTimeout(() => form.classList.remove('shake'), 450);
+    titleEl.focus();
+    return;
+  }
+
+  const rawTags = document.getElementById('tags-' + col).value;
+  const tags = parseTags(rawTags);
+
+  const card = {
+    id: uid(),
+    col,
+    title,
+    desc:      document.getElementById('desc-' + col).value.trim(),
+    priority:  document.getElementById('prio-' + col).value,
+    tags,
+    due:       document.getElementById('due-'  + col).value,
+    createdAt: Date.now(),
+  };
+
+  cards.push(card);
+  saveBoard(cards);
+  closeForm(col);
+  renderBoard();
+}
+
+/** Parsing tag: split per virgola, max 3, trim, no duplicati */
+function parseTags(raw) {
+  return [...new Set(
+    raw.split(',').map(t => t.trim()).filter(Boolean).slice(0, 3)
+  )];
+}
+
+/* ===========================================================
+   MODIFICA CARD — MODAL
+=========================================================== */
+
+function openEditModal(id) {
+  closeAllMenus();
+  const c = cards.find(x => x.id === id);
+  if (!c) return;
+
+  document.getElementById('edit-id').value    = id;
+  document.getElementById('edit-title').value = c.title;
+  document.getElementById('edit-desc').value  = c.desc;
+  document.getElementById('edit-due').value   = c.due;
+  document.getElementById('edit-tags').value  = c.tags.join(', ');
+
+  // Opzioni priorità
+  const sel = document.getElementById('edit-prio');
+  sel.innerHTML = ['alta','media','bassa'].map(p =>
+    `<option value="${p}" ${p===c.priority?'selected':''}>${p.charAt(0).toUpperCase()+p.slice(1)}</option>`
+  ).join('');
+
+  document.getElementById('edit-overlay').style.display = 'flex';
+}
+
+function closeEdit() {
+  document.getElementById('edit-overlay').style.display = 'none';
+}
+
+function saveEdit() {
+  const id    = document.getElementById('edit-id').value;
+  const title = document.getElementById('edit-title').value.trim();
+  if (!title) {
+    document.getElementById('edit-title').style.borderColor = '#ef4444';
+    return;
+  }
+  document.getElementById('edit-title').style.borderColor = '';
+
+  const idx = cards.findIndex(x => x.id === id);
+  if (idx === -1) return;
+
+  cards[idx] = {
+    ...cards[idx],
+    title,
+    desc:     document.getElementById('edit-desc').value.trim(),
+    priority: document.getElementById('edit-prio').value,
+    due:      document.getElementById('edit-due').value,
+    tags:     parseTags(document.getElementById('edit-tags').value),
+  };
+
+  saveBoard(cards);
+  closeEdit();
+  renderBoard();
+}
+
+/* ===========================================================
+   MENU CONTESTUALE ⋮
+=========================================================== */
+
+function toggleMenu(event, id) {
+  event.stopPropagation();
+  const menu = document.getElementById('menu-' + id);
+  const isOpen = menu.classList.contains('open');
+  closeAllMenus();
+  if (!isOpen) {
+    menu.classList.add('open');
+    activeMenu = id;
+  }
+}
+
+function closeAllMenus() {
+  document.querySelectorAll('.card-menu.open').forEach(m => m.classList.remove('open'));
+  activeMenu = null;
+}
+
+/* Chiude menu cliccando fuori */
+document.addEventListener('click', () => closeAllMenus());
+
+/* ===========================================================
+   SPOSTA CARD (da menu)
+=========================================================== */
+
+/** Sposta una card di +1 o -1 colonna */
+function moveCard(id, dir) {
+  closeAllMenus();
+  const c = cards.find(x => x.id === id);
+  if (!c) return;
+  const idx = COLS.indexOf(c.col);
+  const newIdx = idx + dir;
+  if (newIdx < 0 || newIdx >= COLS.length) return;
+  c.col = COLS[newIdx];
+  saveBoard(cards);
+  renderBoard();
+}
+
+/* ===========================================================
+   ELIMINA CARD
+=========================================================== */
+
+function deleteCard(id) {
+  closeAllMenus();
+  cards = cards.filter(x => x.id !== id);
+  saveBoard(cards);
+  renderBoard();
+}
+
+/* ===========================================================
+   DRAG & DROP — HTML5 nativo
+   dragstart: memorizza l'ID della card trascinata
+   dragover:  previene il default per abilitare il drop
+   drop:      cambia la colonna della card e ri-renderizza
+=========================================================== */
+
+function onDragStart(e) {
+  draggedId = e.currentTarget.dataset.id;
+  e.currentTarget.classList.add('dragging');
+  // Necessario per Firefox
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', draggedId);
+}
+
+function onDragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+  // Rimuove highlight da tutte le colonne
+  document.querySelectorAll('.column').forEach(c => c.classList.remove('drag-over'));
+}
+
+/** Collega drag events alle zone di drop (colonne e liste) */
+function setupDragDrop() {
+  COLS.forEach(col => {
+    const colEl  = document.getElementById('col-' + col);
+    const listEl = document.getElementById('list-' + col);
+
+    [colEl, listEl].forEach(el => {
+      el.addEventListener('dragover', e => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        colEl.classList.add('drag-over');
+      });
+
+      el.addEventListener('dragleave', e => {
+        // Evita flickering: controlla che il cursore sia uscito dalla colonna
+        if (!colEl.contains(e.relatedTarget)) {
+          colEl.classList.remove('drag-over');
+        }
+      });
+
+      el.addEventListener('drop', e => {
+        e.preventDefault();
+        colEl.classList.remove('drag-over');
+        if (!draggedId) return;
+        const c = cards.find(x => x.id === draggedId);
+        if (c && c.col !== col) {
+          c.col = col;
+          saveBoard(cards);
+          renderBoard();
+        }
+        draggedId = null;
+      });
+    });
+  });
+}
+
+/* ===========================================================
+   FILTRI — event listener in tempo reale
+=========================================================== */
+
+document.getElementById('search-input').addEventListener('input',   renderBoard);
+document.getElementById('filter-priority').addEventListener('change', renderBoard);
+document.getElementById('filter-due').addEventListener('change',      renderBoard);
+
+/* ===========================================================
+   AI ASSISTANT
+=========================================================== */
+
+const aiPanel    = document.getElementById('ai-panel');
+const aiHistory  = document.getElementById('ai-history');
+const aiLoading  = document.getElementById('ai-loading');
+const aiQuestion = document.getElementById('ai-question');
+
+document.getElementById('ai-toggle-btn').addEventListener('click', () => {
+  aiPanel.classList.toggle('open');
+});
+document.getElementById('ai-close-btn').addEventListener('click', () => {
+  aiPanel.classList.remove('open');
+});
+
+/** Inserisce testo suggerito nel campo domanda */
+function useSuggestion(btn) {
+  aiQuestion.value = btn.textContent;
+  aiQuestion.focus();
+}
+
+/** Costruisce lo snapshot del board da inviare al backend */
+function getBoardSnapshot() {
+  return {
+    todo:       cards.filter(c => c.col === 'todo'),
+    in_progress: cards.filter(c => c.col === 'wip'),
+    done:       cards.filter(c => c.col === 'done'),
+    total:      cards.length,
+  };
+}
+
+/** Invia la domanda al backend Flask e mostra la risposta con typing */
+async function askAI() {
+  const q = aiQuestion.value.trim();
+  if (!q) return;
+
+  aiQuestion.value = '';
+  addChatMessage(q, '');  // Bolla domanda
+
+  // Mostra loading dots
+  aiLoading.style.display = 'block';
+  aiHistory.scrollTop = aiHistory.scrollHeight;
+
+  try {
+    const res = await fetch('/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: q, board: getBoardSnapshot() }),
+    });
+    const data = await res.json();
+
+    aiLoading.style.display = 'none';
+
+    if (data.error) {
+      typeAnswer(`⚠️ ${data.error}`);
+    } else {
+      typeAnswer(data.answer);
+    }
+  } catch (err) {
+    aiLoading.style.display = 'none';
+    typeAnswer('⚠️ Errore di connessione al server.');
+  }
+}
+
+/** Aggiunge la bolla domanda nella chat */
+function addChatMessage(question, answer) {
+  const msg = document.createElement('div');
+  msg.className = 'ai-msg';
+  msg.innerHTML = `<div class="ai-q">${escHtml(question)}</div>`;
+  if (answer) msg.innerHTML += `<div class="ai-a">${escHtml(answer)}</div>`;
+  // Inserisce prima del loading indicator
+  aiHistory.insertBefore(msg, aiLoading);
+  aiHistory.scrollTop = aiHistory.scrollHeight;
+  return msg;
+}
+
+/**
+ * Animazione typing: scrive la risposta carattere per carattere
+ * nell'ultima bolla aggiunta, poi mantiene lo storico a max 5
+ */
+function typeAnswer(text) {
+  // Trova l'ultima bolla domanda (senza risposta)
+  const lastMsg = [...aiHistory.querySelectorAll('.ai-msg')].pop();
+  if (!lastMsg) return;
+
+  const answerEl = document.createElement('div');
+  answerEl.className = 'ai-a';
+  lastMsg.appendChild(answerEl);
+
+  let i = 0;
+  function step() {
+    if (i < text.length) {
+      answerEl.textContent += text[i++];
+      aiHistory.scrollTop = aiHistory.scrollHeight;
+      setTimeout(step, 12); // velocità typing
+    } else {
+      // Limita lo storico a 5 messaggi
+      trimHistory();
+    }
+  }
+  step();
+}
+
+/** Mantiene al massimo 5 messaggi nella cronologia */
+function trimHistory() {
+  const msgs = aiHistory.querySelectorAll('.ai-msg');
+  if (msgs.length > 5) {
+    for (let i = 0; i < msgs.length - 5; i++) {
+      msgs[i].remove();
+    }
+  }
+}
+
+// Invia con Enter
+aiQuestion.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); askAI(); }
+});
+document.getElementById('ask-btn').addEventListener('click', askAI);
+
+// Chiudi modal modifica cliccando overlay
+document.getElementById('edit-overlay').addEventListener('click', function(e) {
+  if (e.target === this) closeEdit();
+});
+
+/* ===========================================================
+   INIT
+=========================================================== */
+setupDragDrop();
+renderBoard();
+</script>
+
+</body>
+</html>
